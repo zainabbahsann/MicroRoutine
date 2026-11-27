@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "282281836824",
+    "project_id": "microroutine-14",
+    "storage_bucket": "microroutine-14.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:282281836824:android:f96f2f3049d094554f1e6d",
+        "android_client_info": {
+          "package_name": "com.example.microroutine_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEu9Qm1Hi4WSENd9RmMA5NbsK81UZ-n-Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

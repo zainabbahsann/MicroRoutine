@@ -1,7 +1,9 @@
-
 import 'package:flutter/material.dart';
-import '../utils/app_colors.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
+import '../utils/app_colors.dart';
+import 'signup_screen.dart';
+import 'home_screen.dart';
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -10,13 +12,13 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-
   final _formKey = GlobalKey<FormState>();
 
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
   bool obscurePassword = true;
+  bool isLoading = false;
 
   @override
   void dispose() {
@@ -25,11 +27,153 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void login() {
-    if (_formKey.currentState!.validate()) {
+  // LOGIN USING FIREBASE
+  Future<void> login() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: emailController.text.trim(),
+        password: passwordController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const HomeScreen(),
+        ),
+      );
+
+      // TODO: Navigate to your home screen here after login.
+
+    } on FirebaseAuthException catch (e) {
+      String message;
+
+      switch (e.code) {
+        case 'user-not-found':
+          message = 'No account found with this email.';
+          break;
+
+        case 'wrong-password':
+          message = 'Incorrect password. Please try again.';
+          break;
+
+        case 'invalid-credential':
+          message = 'Invalid email or password.';
+          break;
+
+        case 'invalid-email':
+          message = 'Please enter a valid email address.';
+          break;
+
+        case 'user-disabled':
+          message = 'This account has been disabled.';
+          break;
+
+        case 'too-many-requests':
+          message = 'Too many attempts. Please try again later.';
+          break;
+
+        case 'network-request-failed':
+          message = 'Please check your internet connection.';
+          break;
+
+        default:
+          message = e.message ?? 'Login failed. Please try again.';
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Login form validated successfully!'),
+          content: Text('Something went wrong. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
+  // FORGOT PASSWORD USING FIREBASE
+  Future<void> forgotPassword() async {
+    final email = emailController.text.trim();
+
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter your email address first.'),
+        ),
+      );
+      return;
+    }
+
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid email address.'),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: email,
+      );
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Password reset email sent. Please check your inbox.',
+          ),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      String message;
+
+      if (e.code == 'user-not-found') {
+        message = 'No account found with this email.';
+      } else if (e.code == 'invalid-email') {
+        message = 'Please enter a valid email address.';
+      } else {
+        message = e.message ?? 'Could not send reset email.';
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Something went wrong. Please try again.'),
         ),
       );
     }
@@ -53,6 +197,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                 children: [
 
+                  // LOGO
                   const Icon(
                     Icons.psychology_outlined,
                     size: 65,
@@ -61,6 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 12),
 
+                  // HEADING
                   const Text(
                     'Welcome Back!',
                     textAlign: TextAlign.center,
@@ -73,6 +219,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 8),
 
+                  // SUBTITLE
                   const Text(
                     'Log in to continue your progress.',
                     textAlign: TextAlign.center,
@@ -84,16 +231,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 35),
 
+                  // EMAIL LABEL
                   const Text(
                     'Email Address',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
 
                   const SizedBox(height: 8),
 
+                  // EMAIL FIELD
                   TextFormField(
                     controller: emailController,
-
                     keyboardType: TextInputType.emailAddress,
 
                     decoration: const InputDecoration(
@@ -107,7 +257,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       }
 
                       if (!RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$'
+                        r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
                       ).hasMatch(value.trim())) {
                         return 'Please enter a valid email';
                       }
@@ -118,16 +268,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 20),
 
+                  // PASSWORD LABEL
                   const Text(
                     'Password',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
 
                   const SizedBox(height: 8),
 
+                  // PASSWORD FIELD
                   TextFormField(
                     controller: passwordController,
-
                     obscureText: obscurePassword,
 
                     decoration: InputDecoration(
@@ -161,19 +314,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 8),
 
+                  // FORGOT PASSWORD
                   Align(
                     alignment: Alignment.centerRight,
 
                     child: TextButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Password recovery will be implemented with Firebase.',
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: forgotPassword,
 
                       child: const Text('Forgot Password?'),
                     ),
@@ -181,10 +327,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 12),
 
+                  // LOGIN BUTTON
                   ElevatedButton(
-                    onPressed: login,
+                    onPressed: isLoading ? null : login,
 
-                    child: const Text(
+                    child: isLoading
+                        ? const SizedBox(
+                      height: 22,
+                      width: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                        : const Text(
                       'Log In',
                       style: TextStyle(fontSize: 16),
                     ),
@@ -192,19 +347,23 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 20),
 
+                  // OR DIVIDER
                   const Row(
                     children: [
                       Expanded(child: Divider()),
+
                       Padding(
                         padding: EdgeInsets.symmetric(horizontal: 12),
                         child: Text('OR'),
                       ),
+
                       Expanded(child: Divider()),
                     ],
                   ),
 
                   const SizedBox(height: 20),
 
+                  // GOOGLE SIGN IN (NOT CONNECTED YET)
                   OutlinedButton.icon(
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -216,13 +375,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       );
                     },
 
-                    icon: const Icon(Icons.g_mobiledata, size: 30),
+                    icon: const Icon(
+                      Icons.g_mobiledata,
+                      size: 30,
+                    ),
 
                     label: const Text('Continue with Google'),
 
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(double.infinity, 50),
+
                       foregroundColor: AppColors.textPrimary,
+
                       side: const BorderSide(
                         color: AppColors.border,
                       ),
@@ -231,6 +395,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 25),
 
+                  // SIGN UP NAVIGATION
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
 
@@ -239,11 +404,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       TextButton(
                         onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'We will build the Sign Up screen next.',
-                              ),
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const SignupScreen(),
                             ),
                           );
                         },
@@ -255,6 +419,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 15),
 
+                  // FOOTER
                   const Text(
                     'Your personal tasks, saved securely.',
                     textAlign: TextAlign.center,
