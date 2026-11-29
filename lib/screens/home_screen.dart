@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'create_goal_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -45,66 +46,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
   void addTask() {
-    final controller = TextEditingController();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: backgroundColor,
-        title: Text(
-          'Start a New Goal',
-          style: TextStyle(
-            color: darkGreen,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: 'What would you like to accomplish?',
-            filled: true,
-            fillColor: cardColor,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(15),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: secondaryTextColor),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryColor,
-              foregroundColor: whiteColor,
-            ),
-            onPressed: () {
-              final title = controller.text.trim();
-
-              if (title.isNotEmpty) {
-                setState(() {
-                  tasks.add({
-                    'title': title,
-                    'completed': false,
-                    'steps': <Map<String, dynamic>>[],
-                    'expanded': false,
-                  });
-                });
-              }
-
-              Navigator.pop(context);
-            },
-            child: const Text('Add Goal'),
-          ),
-        ],
-      ),
-    );
+    Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateGoalScreen()),
+    ).then((result) {
+      if (result != null) {
+        setState(() {
+          tasks.add(result);
+        });
+      }
+    });
   }
 
 
