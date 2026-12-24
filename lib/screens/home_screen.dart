@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'create_goal_screen.dart';
+import 'focus_view_screen.dart';
+import 'history_screen.dart';
+import 'break_down_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -790,11 +793,77 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 22),
 
+
           buildContinueCard(),
+
+          const SizedBox(height: 15),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text(
+                'Start Focus Session',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: darkGreen,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const FocusViewScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.spa_outlined),
+              label: const Text(
+                'Break Down Goal',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: lightGreen,
+                foregroundColor: darkGreen,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const BreakDownScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
 
           const SizedBox(height: 18),
 
           buildProgressCard(),
+
 
           const SizedBox(height: 25),
 
@@ -1010,7 +1079,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final pages = [
       buildHomePage(),
-      buildHistoryPage(),
+      const HistoryScreen(),
       buildProfilePage(),
     ];
 
