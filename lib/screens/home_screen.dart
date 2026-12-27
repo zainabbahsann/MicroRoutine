@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'create_goal_screen.dart';
 import 'focus_view_screen.dart';
 import 'history_screen.dart';
 import 'break_down_screen.dart';
+import 'login_screen.dart';
+import 'profile_page.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -209,7 +212,14 @@ class _HomeScreenState extends State<HomeScreen> {
       step['completed'] = !(step['completed'] == true);
     });
   }
-
+  Future<void> logout() async {
+    await FirebaseAuth.instance.signOut();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (route) => false,
+    );
+  }
 
   Widget buildProgressCard() {
     return Container(
@@ -979,6 +989,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
   Widget buildProfilePage() {
+    final user = FirebaseAuth.instance.currentUser;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(22),
       child: Column(
@@ -1009,12 +1021,23 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
 
           Text(
-            'MicroRoutine User',
+            user?.displayName ?? 'MicroRoutine User',
             style: TextStyle(
               color: secondaryTextColor,
               fontSize: 16,
             ),
           ),
+
+          if (user?.email != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              user!.email!,
+              style: TextStyle(
+                color: secondaryTextColor,
+                fontSize: 14,
+              ),
+            ),
+          ],
 
           const SizedBox(height: 30),
 
@@ -1025,14 +1048,8 @@ class _HomeScreenState extends State<HomeScreen> {
               border: Border.all(color: cardColor),
             ),
             child: ListTile(
-              leading: Icon(
-                Icons.flag_outlined,
-                color: primaryColor,
-              ),
-              title: Text(
-                'Total Goals',
-                style: TextStyle(color: darkGreen),
-              ),
+              leading: Icon(Icons.flag_outlined, color: primaryColor),
+              title: Text('Total Goals', style: TextStyle(color: darkGreen)),
               trailing: Text(
                 '${tasks.length}',
                 style: TextStyle(
@@ -1052,14 +1069,10 @@ class _HomeScreenState extends State<HomeScreen> {
               border: Border.all(color: cardColor),
             ),
             child: ListTile(
-              leading: Icon(
-                Icons.check_circle_outline,
-                color: primaryColor,
-              ),
-              title: Text(
-                'Completed Goals',
-                style: TextStyle(color: darkGreen),
-              ),
+              leading:
+              Icon(Icons.check_circle_outline, color: primaryColor),
+              title:
+              Text('Completed Goals', style: TextStyle(color: darkGreen)),
               trailing: Text(
                 '$completedTasks',
                 style: TextStyle(
@@ -1069,18 +1082,64 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+
+          const SizedBox(height: 12),
+
+          Container(
+            decoration: BoxDecoration(
+              color: whiteColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cardColor),
+            ),
+            child: ListTile(
+              leading: Icon(Icons.settings_outlined, color: primaryColor),
+              title:
+              Text('Account Settings', style: TextStyle(color: darkGreen)),
+              trailing:
+              Icon(Icons.chevron_right, color: secondaryTextColor),
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Coming soon')),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 30),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.logout),
+              label: const Text(
+                'Log Out',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: darkGreen,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+              ),
+              onPressed: logout,
+            ),
+          ),
         ],
       ),
     );
   }
-
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       buildHomePage(),
       const HistoryScreen(),
-      buildProfilePage(),
+      ProfileScreen(
+        totalGoals: tasks.length,
+        completedGoals: completedTasks,
+      ),
     ];
 
     return Scaffold(
