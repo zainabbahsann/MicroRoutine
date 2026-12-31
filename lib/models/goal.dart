@@ -42,10 +42,14 @@ class Goal {
   Map<String, dynamic> toTaskMap({bool expanded = false}) {
     return {
       'title': title,
+      'category': category,
       'completed': false,
       'expanded': expanded,
       'steps': steps
-          .map((step) => {'title': step, 'completed': false})
+          .map((step) => {
+        'title': step,
+        'completed': false,
+      })
           .toList(),
     };
   }

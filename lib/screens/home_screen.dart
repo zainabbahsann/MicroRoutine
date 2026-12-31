@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../services/firestore_service.dart';
 import 'create_goal_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -11,8 +16,73 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final List<Map<String, dynamic>> tasks = [];
 
+  final FirestoreService _firestoreService = FirestoreService();
+
+  StreamSubscription<List<Map<String, dynamic>>>? _goalsSubscription;
+
   int selectedIndex = 0;
   bool showAllTasks = false;
+  bool isLoading = true;
+
+  // Get the currently signed-in user's name from Firebase Authentication.
+  // If no display name exists yet, use the part of their email before @.
+  String get userName {
+    final user = FirebaseAuth.instance.currentUser;
+    final displayName = user?.displayName?.trim();
+
+    if (displayName != null && displayName.isNotEmpty) {
+      return displayName;
+    }
+
+    final emailName = user?.email?.split('@').first.trim();
+    if (emailName != null && emailName.isNotEmpty) {
+      return emailName;
+    }
+
+    return 'User';
+  }
+
+  String get userEmail =>
+      FirebaseAuth.instance.currentUser?.email ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+
+    _goalsSubscription = _firestoreService.getGoals().listen(
+          (goals) {
+        if (!mounted) return;
+
+        setState(() {
+          tasks
+            ..clear()
+            ..addAll(goals);
+          isLoading = false;
+        });
+      },
+      onError: (error) {
+        if (!mounted) return;
+
+        setState(() {
+          isLoading = false;
+        });
+
+        debugPrint('Error loading goals: $error');
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to load your saved goals.'),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _goalsSubscription?.cancel();
+    super.dispose();
+  }
 
   final Color backgroundColor = const Color(0xFFF8F7F0);
   final Color primaryColor = const Color(0xFF6F8F7B);
@@ -45,109 +115,191 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
 
-  void addTask() {
-    Navigator.push<Map<String, dynamic>>(
+
+  Future<void> addTask() async {
+    final result = await Navigator.push<Map<String, dynamic>>(
       context,
-      MaterialPageRoute(builder: (_) => const CreateGoalScreen()),
-    ).then((result) {
-      if (result != null) {
-        setState(() {
-          tasks.add(result);
-        });
-      }
-    });
+      MaterialPageRoute(
+        builder: (_) => const CreateGoalScreen(),
+      ),
+    );
+
+    if (result == null) return;
+
+    try {
+      await _firestoreService.addGoal(result);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Goal saved successfully!'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save goal: $e'),
+        ),
+      );
+    }
   }
 
 
-  void editTask(int index) {
-    final controller = TextEditingController(
-      text: tasks[index]['title'],
+
+
+  Future<void> editTask(int index) async {
+    final task = tasks[index];
+    String editedTitle = task['title'] as String? ?? '';
+
+    final newTitle = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: backgroundColor,
+          title: Text(
+            'Edit Goal',
+            style: TextStyle(
+              color: darkGreen,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: TextFormField(
+            initialValue: editedTitle,
+            autofocus: true,
+            onChanged: (value) {
+              editedTitle = value;
+            },
+            decoration: InputDecoration(
+              hintText: 'Enter your goal',
+              filled: true,
+              fillColor: cardColor,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: secondaryTextColor),
+              ),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryColor,
+                foregroundColor: whiteColor,
+              ),
+              onPressed: () {
+                final value = editedTitle.trim();
+                Navigator.of(dialogContext).pop(
+                  value.isEmpty ? null : value,
+                );
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
     );
 
-    showDialog(
+    // Cancel pressed or empty title: do nothing.
+    if (!mounted || newTitle == null || newTitle.isEmpty) {
+      return;
+    }
+
+    final goalId = task['id'] as String?;
+
+    if (goalId == null) {
+      _showMessage('Cannot update this goal: its Firestore ID is missing.');
+      return;
+    }
+
+    try {
+      await _firestoreService.updateGoal(
+        goalId,
+        {'title': newTitle},
+      );
+
+      _showMessage('Goal updated successfully.');
+    } catch (e) {
+      _showMessage('Failed to update goal: $e');
+    }
+  }
+
+  Future<void> deleteTask(int index) async {
+    final task = tasks[index];
+    final goalId = task['id'] as String?;
+    if (goalId == null) {
+      _showMessage('Cannot delete this goal: its Firestore ID is missing.');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: backgroundColor,
-        title: Text(
-          'Edit Goal',
-          style: TextStyle(
-            color: darkGreen,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: 'Enter your goal',
-            filled: true,
-            fillColor: cardColor,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(15),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
+        title: Text('Delete Goal?', style: TextStyle(color: darkGreen)),
+        content: const Text('This goal will be permanently deleted.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: secondaryTextColor),
-            ),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text('Cancel', style: TextStyle(color: secondaryTextColor)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: primaryColor,
-              foregroundColor: whiteColor,
+              backgroundColor: Colors.redAccent,
+              foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              final newTitle = controller.text.trim();
-
-              if (newTitle.isNotEmpty) {
-                setState(() {
-                  tasks[index]['title'] = newTitle;
-                });
-              }
-
-              Navigator.pop(context);
-            },
-            child: const Text('Save'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
           ),
         ],
       ),
     );
+
+    if (confirmed != true) return;
+    try {
+      await _firestoreService.deleteGoal(goalId);
+      _showMessage('Goal deleted.');
+    } catch (e) {
+      _showMessage('Failed to delete goal: $e');
+    }
   }
 
+  Future<void> toggleTask(int index) async {
+    final task = tasks[index];
+    final goalId = task['id'] as String?;
+    if (goalId == null) {
+      _showMessage('Cannot update this goal: its Firestore ID is missing.');
+      return;
+    }
 
-  void deleteTask(int index) {
-    setState(() {
-      tasks.removeAt(index);
-    });
+    final isCompleted = task['completed'] != true;
+    try {
+      await _firestoreService.updateGoalCompletion(goalId, isCompleted);
+    } catch (e) {
+      _showMessage('Failed to update goal: $e');
+    }
   }
 
-
-  void toggleTask(int index) {
-    setState(() {
-      tasks[index]['completed'] =
-      !(tasks[index]['completed'] == true);
-    });
-  }
-
-
-  void addMicroStep(int taskIndex) {
+  Future<void> addMicroStep(int taskIndex) async {
     final controller = TextEditingController();
 
-    showDialog(
+    final title = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: backgroundColor,
         title: Text(
           'Add a Micro-Step',
-          style: TextStyle(
-            color: darkGreen,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: darkGreen, fontWeight: FontWeight.bold),
         ),
         content: TextField(
           controller: controller,
@@ -164,11 +316,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(
-              'Cancel',
-              style: TextStyle(color: secondaryTextColor),
-            ),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('Cancel', style: TextStyle(color: secondaryTextColor)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -176,37 +325,86 @@ class _HomeScreenState extends State<HomeScreen> {
               foregroundColor: whiteColor,
             ),
             onPressed: () {
-              final title = controller.text.trim();
-
-              if (title.isNotEmpty) {
-                setState(() {
-                  tasks[taskIndex]['steps'].add({
-                    'title': title,
-                    'completed': false,
-                  });
-
-                  tasks[taskIndex]['expanded'] = true;
-                });
-              }
-
-              Navigator.pop(context);
+              final value = controller.text.trim();
+              Navigator.pop(dialogContext, value.isEmpty ? null : value);
             },
             child: const Text('Add Step'),
           ),
         ],
       ),
     );
+    controller.dispose();
+
+    if (title == null || title.isEmpty) return;
+    final task = tasks[taskIndex];
+    final goalId = task['id'] as String?;
+    if (goalId == null) {
+      _showMessage('Cannot add a step: the goal ID is missing.');
+      return;
+    }
+
+    final updatedSteps = (task['steps'] as List)
+        .map((step) => Map<String, dynamic>.from(step as Map))
+        .toList();
+    updatedSteps.add({'title': title, 'completed': false});
+
+    try {
+      await _firestoreService.updateMicroStep(goalId, updatedSteps);
+      await _firestoreService.updateGoal(goalId, {'expanded': true});
+      _showMessage('Micro-step added.');
+    } catch (e) {
+      _showMessage('Failed to add micro-step: $e');
+    }
   }
 
+  Future<void> toggleMicroStep(int taskIndex, int stepIndex) async {
+    final task = tasks[taskIndex];
+    final goalId = task['id'] as String?;
 
-  void toggleMicroStep(int taskIndex, int stepIndex) {
-    setState(() {
-      final step = tasks[taskIndex]['steps'][stepIndex];
+    if (goalId == null) {
+      _showMessage('Cannot update this step: the goal ID is missing.');
+      return;
+    }
 
-      step['completed'] = !(step['completed'] == true);
-    });
+    final updatedSteps = (task['steps'] as List)
+        .map((step) => Map<String, dynamic>.from(step as Map))
+        .toList();
+
+    updatedSteps[stepIndex]['completed'] =
+        updatedSteps[stepIndex]['completed'] != true;
+
+    final allStepsCompleted = updatedSteps.isNotEmpty &&
+        updatedSteps.every((step) => step['completed'] == true);
+
+    try {
+      await _firestoreService.updateMicroStep(goalId, updatedSteps);
+
+      await _firestoreService.updateGoalCompletion(
+        goalId,
+        allStepsCompleted,
+      );
+    } catch (e) {
+      _showMessage('Failed to update micro-step: $e');
+    }
+  }
+  Future<void> _updateExpanded(int index, bool expanded) async {
+    final task = tasks[index];
+    final goalId = task['id'] as String?;
+    if (goalId == null) return;
+
+    try {
+      await _firestoreService.updateGoal(goalId, {'expanded': expanded});
+    } catch (e) {
+      _showMessage('Failed to update goal view: $e');
+    }
   }
 
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   Widget buildProgressCard() {
     return Container(
@@ -579,6 +777,7 @@ class _HomeScreenState extends State<HomeScreen> {
               setState(() {
                 task['expanded'] = expanded;
               });
+              _updateExpanded(index, expanded);
             },
             children: [
               if (steps.isEmpty)
@@ -770,7 +969,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Hi, Sara! 👋',
+            'Hi, $userName! 👋',
             style: TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.bold,
@@ -940,7 +1139,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
 
           Text(
-            'MicroRoutine User',
+            userEmail.isNotEmpty ? userEmail : userName,
             style: TextStyle(
               color: secondaryTextColor,
               fontSize: 16,

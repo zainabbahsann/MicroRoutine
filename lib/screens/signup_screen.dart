@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../utils/app_colors.dart';
-
+import 'home_screen.dart';
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
 
@@ -67,7 +67,12 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
       );
 
-      // You can navigate to another screen here later
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const HomeScreen(),
+        ),
+      );
     } on FirebaseAuthException catch (e) {
       String errorMessage;
 

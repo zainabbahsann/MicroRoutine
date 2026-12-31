@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/goal.dart';
 import '../utils/app_colors.dart';
 import 'review_plan_screen.dart';
-
+import '../services/micro_step_generator.dart';
 class CreateGoalScreen extends StatefulWidget {
   const CreateGoalScreen({super.key});
 
@@ -34,7 +34,10 @@ class _CreateGoalScreenState extends State<CreateGoalScreen> {
     final goal = Goal(
       title: title,
       category: _category,
-      steps: Goal.sampleSteps(title, _category),
+      steps: MicroStepGenerator.generate(
+        goalTitle: title,
+        category: _category,
+      ),
     );
 
     final result = await Navigator.push<Map<String, dynamic>>(

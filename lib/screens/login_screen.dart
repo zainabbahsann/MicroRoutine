@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import '../utils/app_colors.dart';
 import 'signup_screen.dart';
@@ -19,6 +20,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool obscurePassword = true;
   bool isLoading = false;
+
+  // Initialize Google Sign-In only once for the app screen.
+  static final Future<void> _googleSignInInitialization =
+  GoogleSignIn.instance.initialize();
 
   @override
   void dispose() {
@@ -103,6 +108,83 @@ class _LoginScreenState extends State<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Something went wrong. Please try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
+  // SIGN IN USING GOOGLE + FIREBASE
+  Future<void> signInWithGoogle() async {
+    if (isLoading) return;
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      // The Google Sign-In package must be initialized before authenticate().
+      await _googleSignInInitialization;
+
+      if (!GoogleSignIn.instance.supportsAuthenticate()) {
+        throw Exception(
+          'Google Sign-In is not supported on this platform.',
+        );
+      }
+
+      final GoogleSignInAccount googleUser =
+      await GoogleSignIn.instance.authenticate();
+
+      final GoogleSignInAuthentication googleAuth =
+          googleUser.authentication;
+
+      final OAuthCredential credential = GoogleAuthProvider.credential(
+        idToken: googleAuth.idToken,
+      );
+
+      await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const HomeScreen(),
+        ),
+      );
+    } on GoogleSignInException catch (e) {
+      if (!mounted) return;
+
+      if (e.code != GoogleSignInExceptionCode.canceled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.description ?? 'Google Sign-In failed. Please try again.',
+            ),
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            e.message ?? 'Firebase could not sign you in with Google.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Google Sign-In failed: $e'),
         ),
       );
     } finally {
@@ -363,17 +445,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
                   const SizedBox(height: 20),
 
-                  // GOOGLE SIGN IN (NOT CONNECTED YET)
+                  // GOOGLE SIGN IN
                   OutlinedButton.icon(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Google Sign-In will be connected with Firebase.',
-                          ),
-                        ),
-                      );
-                    },
+                    onPressed: isLoading ? null : signInWithGoogle,
 
                     icon: const Icon(
                       Icons.g_mobiledata,
