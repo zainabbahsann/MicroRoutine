@@ -5,6 +5,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/firestore_service.dart';
 import 'create_goal_screen.dart';
+import 'focus_view_screen.dart';
+import 'history_screen.dart';
+import 'break_down_screen.dart';
+import 'login_screen.dart';
+import 'profile_page.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -357,12 +362,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+
   Future<void> toggleMicroStep(int taskIndex, int stepIndex) async {
     final task = tasks[taskIndex];
     final goalId = task['id'] as String?;
 
     if (goalId == null) {
-      _showMessage('Cannot update this step: the goal ID is missing.');
+      _showMessage('Cannot update step: goal ID is missing.');
       return;
     }
 
@@ -370,42 +376,71 @@ class _HomeScreenState extends State<HomeScreen> {
         .map((step) => Map<String, dynamic>.from(step as Map))
         .toList();
 
+    // Toggle the selected micro-step.
     updatedSteps[stepIndex]['completed'] =
-        updatedSteps[stepIndex]['completed'] != true;
-
-    final allStepsCompleted = updatedSteps.isNotEmpty &&
-        updatedSteps.every((step) => step['completed'] == true);
+    !(updatedSteps[stepIndex]['completed'] == true);
 
     try {
-      await _firestoreService.updateMicroStep(goalId, updatedSteps);
+      // Save updated micro-steps to Firestore.
+      await _firestoreService.updateMicroStep(
+        goalId,
+        updatedSteps,
+      );
 
+      // Check whether all micro-steps are completed.
+      final allStepsCompleted = updatedSteps.isNotEmpty &&
+          updatedSteps.every(
+                (step) => step['completed'] == true,
+          );
+
+      // Update the main goal's completion status.
       await _firestoreService.updateGoalCompletion(
         goalId,
         allStepsCompleted,
       );
+
     } catch (e) {
       _showMessage('Failed to update micro-step: $e');
-    }
-  }
-  Future<void> _updateExpanded(int index, bool expanded) async {
-    final task = tasks[index];
-    final goalId = task['id'] as String?;
-    if (goalId == null) return;
-
-    try {
-      await _firestoreService.updateGoal(goalId, {'expanded': expanded});
-    } catch (e) {
-      _showMessage('Failed to update goal view: $e');
     }
   }
 
   void _showMessage(String message) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
+  Future<void> _updateExpanded(int index, bool expanded) async {
+    final goalId = tasks[index]['id'] as String?;
+
+    if (goalId == null) return;
+
+    try {
+      await _firestoreService.updateGoal(
+        goalId,
+        {'expanded': expanded},
+      );
+    } catch (e) {
+      _showMessage('Failed to update goal display: $e');
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      await FirebaseAuth.instance.signOut();
+
+      if (!mounted) return;
+
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+            (route) => false,
+      );
+    } catch (e) {
+      _showMessage('Logout failed: $e');
+    }
+  }
   Widget buildProgressCard() {
     return Container(
       padding: const EdgeInsets.all(22),
@@ -989,11 +1024,77 @@ class _HomeScreenState extends State<HomeScreen> {
 
           const SizedBox(height: 22),
 
+
           buildContinueCard(),
+
+          const SizedBox(height: 15),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.timer_outlined),
+              label: const Text(
+                'Start Focus Session',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: darkGreen,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const FocusViewScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.spa_outlined),
+              label: const Text(
+                'Break Down Goal',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: lightGreen,
+                foregroundColor: darkGreen,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const BreakDownScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
 
           const SizedBox(height: 18),
 
           buildProgressCard(),
+
 
           const SizedBox(height: 25),
 
@@ -1109,6 +1210,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
   Widget buildProfilePage() {
+    final user = FirebaseAuth.instance.currentUser;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(22),
       child: Column(
@@ -1139,12 +1242,23 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
 
           Text(
-            userEmail.isNotEmpty ? userEmail : userName,
+            'MicroRoutine User',
             style: TextStyle(
               color: secondaryTextColor,
               fontSize: 16,
             ),
           ),
+
+          if (user?.email != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              user!.email!,
+              style: TextStyle(
+                color: secondaryTextColor,
+                fontSize: 14,
+              ),
+            ),
+          ],
 
           const SizedBox(height: 30),
 
@@ -1155,14 +1269,8 @@ class _HomeScreenState extends State<HomeScreen> {
               border: Border.all(color: cardColor),
             ),
             child: ListTile(
-              leading: Icon(
-                Icons.flag_outlined,
-                color: primaryColor,
-              ),
-              title: Text(
-                'Total Goals',
-                style: TextStyle(color: darkGreen),
-              ),
+              leading: Icon(Icons.flag_outlined, color: primaryColor),
+              title: Text('Total Goals', style: TextStyle(color: darkGreen)),
               trailing: Text(
                 '${tasks.length}',
                 style: TextStyle(
@@ -1182,14 +1290,10 @@ class _HomeScreenState extends State<HomeScreen> {
               border: Border.all(color: cardColor),
             ),
             child: ListTile(
-              leading: Icon(
-                Icons.check_circle_outline,
-                color: primaryColor,
-              ),
-              title: Text(
-                'Completed Goals',
-                style: TextStyle(color: darkGreen),
-              ),
+              leading:
+              Icon(Icons.check_circle_outline, color: primaryColor),
+              title:
+              Text('Completed Goals', style: TextStyle(color: darkGreen)),
               trailing: Text(
                 '$completedTasks',
                 style: TextStyle(
@@ -1199,18 +1303,64 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+
+          const SizedBox(height: 12),
+
+          Container(
+            decoration: BoxDecoration(
+              color: whiteColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cardColor),
+            ),
+            child: ListTile(
+              leading: Icon(Icons.settings_outlined, color: primaryColor),
+              title:
+              Text('Account Settings', style: TextStyle(color: darkGreen)),
+              trailing:
+              Icon(Icons.chevron_right, color: secondaryTextColor),
+              onTap: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Coming soon')),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 30),
+
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.logout),
+              label: const Text(
+                'Log Out',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: darkGreen,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 17),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+              ),
+              onPressed: logout,
+            ),
+          ),
         ],
       ),
     );
   }
 
-
   @override
   Widget build(BuildContext context) {
     final pages = [
       buildHomePage(),
-      buildHistoryPage(),
-      buildProfilePage(),
+      const HistoryScreen(),
+      ProfileScreen(
+        totalGoals: tasks.length,
+        completedGoals: completedTasks,
+      ),
     ];
 
     return Scaffold(
